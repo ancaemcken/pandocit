@@ -144,8 +144,8 @@ export default {
   skipped: 'omitido(s)',
   'error(s)': 'error(es)',
   'Tag filters': 'Filtros de etiquetas',
-  'Tags available as filters in the Library and Unused references views. One per line; a trailing * matches any tag containing that text (e.g. Monograph: *).':
-    'Etiquetas disponibles como filtros en las vistas Biblioteca y Referencias no utilizadas. Una por línea; un * final coincide con cualquier etiqueta que contenga ese texto (p. ej. Monograph: *).',
+  'Tags available as filters in the Library and Unused references views. Separate with newlines or commas; a trailing * matches any tag containing that text (e.g. Monograph: *).':
+    'Etiquetas disponibles como filtros en las vistas Biblioteca y Referencias no utilizadas. Separe con saltos de línea o comas; un * final coincide con cualquier etiqueta que contenga ese texto (p. ej. Monograph: *).',
   'Highlight tags': 'Etiquetas a resaltar',
   'Items carrying one of these tags are highlighted in the Library and Unused references views. One per line (e.g. retracted).':
     'Los elementos con una de estas etiquetas se resaltan en las vistas Biblioteca y Referencias no utilizadas. Una por línea (p. ej. retracted).',

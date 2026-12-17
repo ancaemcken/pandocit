@@ -378,7 +378,7 @@ export class ReferenceListSettingsTab extends PluginSettingTab {
       .setName(t('Tag filters'))
       .setDesc(
         t(
-          'Tags available as filters in the Library and Unused references views. One per line; a trailing * matches any tag containing that text (e.g. Monograph: *).'
+          'Tags available as filters in the Library and Unused references views. Separate with newlines or commas; a trailing * matches any tag containing that text (e.g. Monograph: *).'
         )
       )
       .addTextArea((text) => {

@@ -1,4 +1,6 @@
 import {
+  buildTagFilterOptions,
+  collectEntryTags,
   entryMatchesPatterns,
   entryTags,
   matchingTags,
@@ -14,6 +16,12 @@ describe('parseTagPatterns', () => {
       { value: 'retracted', exact: true },
       { value: 'monograph:', exact: false },
     ]);
+  });
+
+  it('splits patterns on commas as well as newlines', () => {
+    expect(parseTagPatterns('Monograph: *, retracted\nOther').map((p) => p.raw)).toEqual(
+      ['Monograph: *', 'retracted', 'Other']
+    );
   });
 
   it('handles empty and blank input', () => {
@@ -87,5 +95,39 @@ describe('tag matching', () => {
 
   it('empty pattern list matches everything', () => {
     expect(entryMatchesPatterns({ tags: [] }, [])).toBe(true);
+  });
+});
+
+describe('collectEntryTags', () => {
+  it('collects deduped, sorted tags across entries', () => {
+    const tags = collectEntryTags([
+      { tags: ['b', 'A'] },
+      { tags: [{ tag: 'c' }, { tag: 'a' }] },
+      null,
+    ]);
+    expect(tags).toEqual(['A', 'b', 'c']);
+  });
+});
+
+describe('buildTagFilterOptions', () => {
+  it('expands configured patterns into the actual matching tags', () => {
+    const patterns = parseTagPatterns('Monograph: *, retracted');
+    const available = [
+      'Monograph: Viola',
+      'Topic: Monograph: X',
+      'Other',
+      'retracted',
+    ];
+    const opts = buildTagFilterOptions(patterns, available);
+    expect(opts.map((o) => o.tag)).toEqual([
+      'Monograph: Viola',
+      'Topic: Monograph: X',
+      'retracted',
+    ]);
+  });
+
+  it('omits tags that match no pattern', () => {
+    const patterns = parseTagPatterns('Monograph: *');
+    expect(buildTagFilterOptions(patterns, ['Other'])).toEqual([]);
   });
 });

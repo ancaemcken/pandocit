@@ -20,10 +20,11 @@ import {
 } from '../notes/findingNotes';
 import { embeddedMarkdownFiles } from '../embeds';
 import {
+  buildTagFilterOptions,
+  collectEntryTags,
   entryMatchesPatterns,
   matchingTags,
   parseTagPatterns,
-  tagPatternLabel,
   type TagPattern,
 } from '../library/tags';
 import { zoteroUriForCitekey } from '../zoteroApi/zoteroUris';
@@ -141,11 +142,9 @@ export class UnusedReferencesPanel {
       attr: { 'aria-label': t('Filter by tag') },
     });
     this.tagFilterSelect.addEventListener('change', () => {
-      const raw = this.tagFilterSelect.value;
-      this.activeTagPattern = raw
-        ? parseTagPatterns(this.plugin.settings.tagFilters).find(
-            (p) => p.raw === raw
-          ) ?? null
+      const tag = this.tagFilterSelect.value;
+      this.activeTagPattern = tag
+        ? { raw: tag, value: tag.toLowerCase(), exact: true }
         : null;
       this.applyFilter();
     });
@@ -315,7 +314,6 @@ export class UnusedReferencesPanel {
     this.highlightPatterns = parseTagPatterns(
       this.plugin.settings.highlightTags
     );
-    this.populateTagFilterOptions();
 
     try {
       const data = await this.plugin.bibManager.getScopedUnusedDataForFile(file, {
@@ -327,10 +325,12 @@ export class UnusedReferencesPanel {
       if (file.path !== this.activeFilePath) return; // note changée entre-temps
       if (!data) {
         this.data = null;
+        this.populateTagFilterOptions();
         this.setMessage(t('This note has no bibliography file'));
         return;
       }
       this.data = data;
+      this.populateTagFilterOptions();
       this.notesIndex = this.folder
         ? buildFindingNoteIndex(this.markdownFiles(), this.folder)
         : new Map();
@@ -397,20 +397,24 @@ export class UnusedReferencesPanel {
 
   private populateTagFilterOptions(): void {
     const patterns = parseTagPatterns(this.plugin.settings.tagFilters);
+    const available = collectEntryTags(this.data?.entries ?? []);
+    const options = buildTagFilterOptions(patterns, available);
     const sel = this.tagFilterSelect;
     if (!sel) return;
     const prev = sel.value;
     sel.empty();
     const all = sel.createEl('option', { text: t('All tags') });
     all.value = '';
-    for (const p of patterns) {
-      const o = sel.createEl('option', { text: tagPatternLabel(p) });
-      o.value = p.raw;
+    for (const opt of options) {
+      const o = sel.createEl('option', { text: opt.tag });
+      o.value = opt.tag;
     }
-    const still = patterns.find((p) => p.raw === prev);
+    const still = options.find((o) => o.tag === prev);
     sel.value = still ? prev : '';
-    sel.toggleClass('is-hidden', patterns.length === 0);
-    this.activeTagPattern = still ?? null;
+    sel.toggleClass('is-hidden', options.length === 0);
+    this.activeTagPattern = still
+      ? { raw: still.tag, value: still.tag.toLowerCase(), exact: true }
+      : null;
   }
 
   private applyFilter(): void {

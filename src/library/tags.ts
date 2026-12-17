@@ -15,7 +15,7 @@ export interface TagPattern {
  * `Monograph:`. Les doublons et lignes vides sont ignorés ; comparaison insensible à la casse.
  */
 export function parseTagPatterns(input: string | undefined): TagPattern[] {
-  const lines = (input ?? '').split(/\r?\n/);
+  const lines = (input ?? '').split(/[\r\n,]+/);
   const out: TagPattern[] = [];
   const seen = new Set<string>();
   for (const line of lines) {
@@ -35,6 +35,52 @@ export function parseTagPatterns(input: string | undefined): TagPattern[] {
 /** Libellé affiché pour un motif (sans la syntaxe `*`). */
 export function tagPatternLabel(pattern: TagPattern): string {
   return pattern.exact ? pattern.raw : pattern.raw.replace(/\s*\*$/, '').trim();
+}
+
+/** Tags distincts présents dans une liste d'entrées, triés (insensible à la casse). */
+export function collectEntryTags(entries: unknown[]): string[] {
+  const byKey = new Map<string, string>();
+  for (const entry of entries) {
+    for (const tag of entryTags(entry)) {
+      const key = tag.toLowerCase();
+      if (!byKey.has(key)) byKey.set(key, tag);
+    }
+  }
+  return Array.from(byKey.values()).sort((a, b) =>
+    a.toLowerCase().localeCompare(b.toLowerCase())
+  );
+}
+
+export interface TagFilterOption {
+  /** Tag réel présent dans les données. */
+  tag: string;
+  /** Motif configuré qui l'a sélectionné. */
+  pattern: TagPattern;
+}
+
+/**
+ * Développe les motifs configurés en tags réels présents dans les données
+ * (`Monograph: *` → les tags `Monograph: …` effectivement rencontrés).
+ */
+export function buildTagFilterOptions(
+  patterns: TagPattern[],
+  availableTags: string[]
+): TagFilterOption[] {
+  const out: TagFilterOption[] = [];
+  const seen = new Set<string>();
+  const sorted = availableTags
+    .slice()
+    .sort((a, b) => a.toLowerCase().localeCompare(b.toLowerCase()));
+  for (const pattern of patterns) {
+    for (const tag of sorted) {
+      if (!matchesTagPattern(tag, pattern)) continue;
+      const key = tag.toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push({ tag, pattern });
+    }
+  }
+  return out;
 }
 
 /**
