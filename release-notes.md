@@ -1,1 +1,1 @@
-75cf07a feat: include item abstract in newly created finding notes
+25c90b1 feat: highlight flagged items in citations and embedded notes
