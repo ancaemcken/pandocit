@@ -46,6 +46,12 @@ import {
   bibliographyRowFromEntry,
   isBibliographyFileRow,
 } from './library/libraryBibRows';
+import {
+  entryMatchesPatterns,
+  matchingTags,
+  parseTagPatterns,
+  type TagPattern,
+} from './library/tags';
 import type { PartialCSLEntry } from './bib/types';
 
 /** @deprecated Legacy view type — migrated to shell */
@@ -136,6 +142,9 @@ export class ZoteroLibraryPanel {
   private attachmentChildrenByParent = new Map<string, StoredZoteroItem[]>();
   private annotationFilterAttachmentKey: string | null = null;
   private annotationFilterAttachmentLabel = '';
+  private tagFilterSelect: HTMLSelectElement;
+  private activeTagPattern: TagPattern | null = null;
+  private highlightPatterns: TagPattern[] = [];
   /** Observateurs de scroll actifs pour le chargement par lots (nettoyés à chaque re-rendu). */
   private activeBatchObservers: IntersectionObserver[] = [];
   private syncBtn: HTMLButtonElement;
@@ -183,6 +192,21 @@ export class ZoteroLibraryPanel {
     };
     this.filterInput.addEventListener('input', scheduleRender);
     this.searchAnnotationsToggle.addEventListener('change', scheduleRender);
+
+    this.tagFilterSelect = searchWrap.createEl('select', {
+      cls: 'dropdown pwc-zotero-library__tag-filter',
+      attr: { 'aria-label': t('Filter by tag') },
+    });
+    this.tagFilterSelect.addEventListener('change', () => {
+      const raw = this.tagFilterSelect.value;
+      this.activeTagPattern = raw
+        ? parseTagPatterns(this.plugin.settings.tagFilters).find(
+            (p) => p.raw === raw
+          ) ?? null
+        : null;
+      this.render();
+    });
+    this.populateTagFilterOptions();
 
     this.syncBtn = headActions.createEl('button', {
       cls: 'clickable-icon pwc-zotero-library__head-btn',
@@ -768,6 +792,7 @@ export class ZoteroLibraryPanel {
     this.fuse =
       this.flatRows.length > 0 ? new Fuse(this.flatRows, fuseOpts) : null;
 
+    this.populateTagFilterOptions();
     this.updateLibraryModeUi();
     this.render();
   }
@@ -820,8 +845,43 @@ export class ZoteroLibraryPanel {
     this.activeBatchObservers.push(observer);
   }
 
+  private populateTagFilterOptions(): void {
+    const patterns = parseTagPatterns(this.plugin.settings.tagFilters);
+    const sel = this.tagFilterSelect;
+    if (!sel) return;
+    const prev = sel.value;
+    sel.empty();
+    const all = sel.createEl('option', { text: t('All tags') });
+    all.value = '';
+    for (const p of patterns) {
+      const o = sel.createEl('option', { text: p.raw });
+      o.value = p.raw;
+    }
+    const still = patterns.find((p) => p.raw === prev);
+    sel.value = still ? prev : '';
+    sel.toggleClass('is-hidden', patterns.length === 0);
+    this.activeTagPattern = still ?? null;
+  }
+
+  private applyTagHighlight(rowEl: HTMLElement, entry: unknown): void {
+    const tags = matchingTags(entry, this.highlightPatterns);
+    if (!tags.length) return;
+    rowEl.addClass('pwc-tag-highlight');
+    const meta = rowEl.querySelector<HTMLElement>(
+      '.pwc-zotero-library__meta'
+    );
+    if (!meta) return;
+    const icon = meta.createSpan({
+      cls: 'pwc-tag-highlight__icon',
+      attr: { 'aria-label': tags.join(', '), title: tags.join(', ') },
+    });
+    setIcon(icon, 'lucide-alert-triangle');
+    meta.insertBefore(icon, meta.firstChild);
+  }
+
   render() {
     const q = this.filterInput?.value?.trim() ?? '';
+    this.highlightPatterns = parseTagPatterns(this.plugin.settings.highlightTags);
     this.disconnectBatchObservers();
     this.listEl.empty();
 
@@ -838,8 +898,15 @@ export class ZoteroLibraryPanel {
       return;
     }
 
+    const tagPattern = this.activeTagPattern;
+
     if (q && this.fuse) {
-      const hits = this.fuse.search(q).map((r) => r.item);
+      let hits = this.fuse.search(q).map((r) => r.item);
+      if (tagPattern) {
+        hits = hits.filter((r) =>
+          entryMatchesPatterns(r.stored.data, [tagPattern])
+        );
+      }
       if (!hits.length) {
         this.listEl.createDiv({
           cls: 'pwc-zotero-library__empty',
@@ -852,6 +919,25 @@ export class ZoteroLibraryPanel {
         text: t('Filtered flat list — clear search for tree'),
       });
       this.renderListBatched(hits, (row) => this.renderRowFlat(row));
+      return;
+    }
+
+    if (tagPattern) {
+      const rows = this.flatRows.filter((r) =>
+        entryMatchesPatterns(r.stored.data, [tagPattern])
+      );
+      if (!rows.length) {
+        this.listEl.createDiv({
+          cls: 'pwc-zotero-library__empty',
+          text: t('No matching references'),
+        });
+        return;
+      }
+      this.listEl.createDiv({
+        cls: 'pwc-zotero-library__filter-hint',
+        text: `${t('Filtered by tag')}: ${tagPattern.raw}`,
+      });
+      this.renderListBatched(rows, (row) => this.renderRowFlat(row));
       return;
     }
 
@@ -1068,6 +1154,7 @@ export class ZoteroLibraryPanel {
       cls: 'pwc-zotero-library__row',
     });
     if (node.stored?.conflict) rowEl.addClass('is-conflict');
+    this.applyTagHighlight(rowEl, node.stored?.data);
 
     const meta = rowEl.createDiv({ cls: 'pwc-zotero-library__meta' });
     meta.createDiv({
@@ -1117,6 +1204,7 @@ export class ZoteroLibraryPanel {
     });
     const rowEl = wrap.createDiv({ cls: 'pwc-zotero-library__row' });
     if (row.stored.conflict) rowEl.addClass('is-conflict');
+    this.applyTagHighlight(rowEl, row.stored.data);
     const meta = rowEl.createDiv({ cls: 'pwc-zotero-library__meta' });
     meta.createDiv({
       cls: 'pwc-zotero-library__badge',

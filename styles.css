@@ -1178,6 +1178,29 @@ body.pwc-cite-tap-mode .pwc-tooltip-cite-btn {
   border-left: 3px solid var(--color-orange);
 }
 
+.pwc-zotero-library__row.pwc-tag-highlight {
+  border-color: var(--text-error, var(--color-red));
+  border-left: 3px solid var(--text-error, var(--color-red));
+}
+
+.pwc-tag-highlight__icon {
+  display: inline-flex;
+  align-items: center;
+  align-self: center;
+  color: var(--text-error, var(--color-red));
+  margin-right: 0.35rem;
+}
+
+.pwc-zotero-library__tag-filter,
+.pwc-unused__tag-filter {
+  min-width: 7rem;
+}
+
+.pwc-zotero-library__tag-filter.is-hidden,
+.pwc-unused__tag-filter.is-hidden {
+  display: none;
+}
+
 .pwc-unused__note {
   display: flex;
   align-items: center;

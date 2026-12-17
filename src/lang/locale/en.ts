@@ -170,6 +170,15 @@ export default {
   saved: 'saved',
   skipped: 'skipped',
   'error(s)': 'error(s)',
+  'Tag filters': 'Tag filters',
+  'Tags available as filters in the Library and Unused references views. One per line; a trailing * matches a prefix (e.g. Monograph: *).':
+    'Tags available as filters in the Library and Unused references views. One per line; a trailing * matches a prefix (e.g. Monograph: *).',
+  'Highlight tags': 'Highlight tags',
+  'Items carrying one of these tags are highlighted in the Library and Unused references views. One per line (e.g. retracted).':
+    'Items carrying one of these tags are highlighted in the Library and Unused references views. One per line (e.g. retracted).',
+  'Filter by tag': 'Filter by tag',
+  'All tags': 'All tags',
+  'Filtered by tag': 'Filtered by tag',
   'Set a notes folder in plugin settings':
     'Set a notes folder in plugin settings',
   "This note has no bibliography file": "This note has no bibliography file",

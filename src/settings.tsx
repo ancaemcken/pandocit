@@ -48,6 +48,8 @@ export const DEFAULT_SETTINGS: ReferenceListSettings = {
   unusedMergeTranscludedBibs: false,
   unusedNotesFolder: '',
   unusedCitedNoNotesColor: '#e5a50a',
+  tagFilters: '',
+  highlightTags: '',
   zoteroApiLibraryType: 'user',
   zoteroApiMergeGroupIds: [],
 };
@@ -77,6 +79,10 @@ export interface ReferenceListSettings {
   unusedNotesFolder?: string;
   /** Couleur des entrées citées mais sans note de lecture (onglet « non utilisées »). */
   unusedCitedNoNotesColor?: string;
+  /** Tags proposés comme filtres (un par ligne ; `*` final = préfixe). */
+  tagFilters?: string;
+  /** Tags déclenchant un surlignage dans les listes (ex. retracted). */
+  highlightTags?: string;
 
   cslStyleURL?: string;
   cslStylePath?: string;
@@ -367,6 +373,42 @@ export class ReferenceListSettingsTab extends PluginSettingTab {
             this.plugin.saveSettings();
           })
       );
+
+    new Setting(containerEl)
+      .setName(t('Tag filters'))
+      .setDesc(
+        t(
+          'Tags available as filters in the Library and Unused references views. One per line; a trailing * matches a prefix (e.g. Monograph: *).'
+        )
+      )
+      .addTextArea((text) => {
+        text.inputEl.rows = 3;
+        text.setPlaceholder('Monograph: *').setValue(
+          this.plugin.settings.tagFilters ?? ''
+        );
+        text.onChange((value) => {
+          this.plugin.settings.tagFilters = value;
+          this.plugin.saveSettings();
+        });
+      });
+
+    new Setting(containerEl)
+      .setName(t('Highlight tags'))
+      .setDesc(
+        t(
+          'Items carrying one of these tags are highlighted in the Library and Unused references views. One per line (e.g. retracted).'
+        )
+      )
+      .addTextArea((text) => {
+        text.inputEl.rows = 2;
+        text.setPlaceholder('retracted').setValue(
+          this.plugin.settings.highlightTags ?? ''
+        );
+        text.onChange((value) => {
+          this.plugin.settings.highlightTags = value;
+          this.plugin.saveSettings();
+        });
+      });
 
     ReactDOM.render(
       <ZoteroApiSetting plugin={this.plugin} />,

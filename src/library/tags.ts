@@ -1,0 +1,107 @@
+/** Correspondance de tags de bibliographie (CSL JSON / Zotero) avec des motifs. */
+
+export interface TagPattern {
+  /** Libellé tel que saisi (affiché dans les filtres). */
+  raw: string;
+  /** Valeur normalisée (minuscules) : préfixe ou valeur exacte selon `exact`. */
+  value: string;
+  /** true = correspondance exacte ; false = préfixe (le motif se terminait par `*`). */
+  exact: boolean;
+}
+
+/**
+ * Analyse une liste de motifs (une ligne par motif). Un `*` final transforme le motif en
+ * préfixe : `Monograph: *` correspond à tous les tags commençant par `Monograph:`.
+ * Les doublons et lignes vides sont ignorés ; comparaison insensible à la casse.
+ */
+export function parseTagPatterns(input: string | undefined): TagPattern[] {
+  const lines = (input ?? '').split(/\r?\n/);
+  const out: TagPattern[] = [];
+  const seen = new Set<string>();
+  for (const line of lines) {
+    const raw = line.trim();
+    if (!raw) continue;
+    const wildcard = raw.endsWith('*');
+    const value = (wildcard ? raw.slice(0, -1) : raw).trim().toLowerCase();
+    if (!value) continue;
+    const key = `${wildcard ? 'p' : 'e'}:${value}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push({ raw, value, exact: !wildcard });
+  }
+  return out;
+}
+
+/**
+ * Tags portés par une entrée : entrée CSL JSON (`tags`, `keyword`, `keywords`) ou
+ * données d'item Zotero (`tags: [{ tag }]`). Retourne des chaînes uniques.
+ */
+export function entryTags(entry: unknown): string[] {
+  if (!entry || typeof entry !== 'object') return [];
+  const rec = entry as Record<string, unknown>;
+  const out: string[] = [];
+  const seen = new Set<string>();
+
+  const addTag = (value: unknown) => {
+    if (typeof value !== 'string') return;
+    const tag = value.trim();
+    if (!tag) return;
+    const key = tag.toLowerCase();
+    if (seen.has(key)) return;
+    seen.add(key);
+    out.push(tag);
+  };
+  const addList = (value: unknown) => {
+    if (typeof value !== 'string') return;
+    for (const part of value.split(/[;,]/)) addTag(part);
+  };
+
+  const rawTags = rec.tags;
+  if (Array.isArray(rawTags)) {
+    for (const item of rawTags) {
+      if (typeof item === 'string') addTag(item);
+      else if (item && typeof item === 'object') {
+        const r = item as Record<string, unknown>;
+        if (typeof r.tag === 'string') addTag(r.tag);
+        else if (typeof r.name === 'string') addTag(r.name);
+      }
+    }
+  } else if (typeof rawTags === 'string') {
+    addList(rawTags);
+  }
+
+  for (const key of ['keywords', 'keyword']) {
+    const value = rec[key];
+    if (typeof value === 'string') addList(value);
+    else if (Array.isArray(value)) {
+      for (const item of value) addTag(item);
+    }
+  }
+
+  return out;
+}
+
+export function matchesTagPattern(tag: string, pattern: TagPattern): boolean {
+  const value = tag.trim().toLowerCase();
+  if (!value) return false;
+  return pattern.exact ? value === pattern.value : value.startsWith(pattern.value);
+}
+
+/** Tags de l'entrée correspondant à au moins un motif. */
+export function matchingTags(entry: unknown, patterns: TagPattern[]): string[] {
+  if (!patterns.length) return [];
+  return entryTags(entry).filter((tag) =>
+    patterns.some((pattern) => matchesTagPattern(tag, pattern))
+  );
+}
+
+/** Vrai si l'entrée porte au moins un tag correspondant (liste de motifs vide = tout). */
+export function entryMatchesPatterns(
+  entry: unknown,
+  patterns: TagPattern[]
+): boolean {
+  if (!patterns.length) return true;
+  return entryTags(entry).some((tag) =>
+    patterns.some((pattern) => matchesTagPattern(tag, pattern))
+  );
+}

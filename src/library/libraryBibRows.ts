@@ -1,6 +1,7 @@
 import type { PartialCSLEntry } from '../bib/types';
 import { getPath } from '../platformAdapter';
 import type { StoredZoteroItem } from '../zoteroApi/types';
+import { entryTags } from './tags';
 
 export const BIB_FILE_ROW_PREFIX = 'bibfile:';
 export const BIB_FILE_ITEM_TYPE = 'bibFileEntry';
@@ -29,6 +30,7 @@ export function bibliographyRowFromEntry(entry: PartialCSLEntry): {
         itemType: BIB_FILE_ITEM_TYPE,
         title: entry.title || entry.id,
         citationKey: entry.id,
+        tags: entryTags(entry),
       },
     },
     title: entry.title || entry.id,

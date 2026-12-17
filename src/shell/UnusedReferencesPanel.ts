@@ -19,6 +19,12 @@ import {
   type FindingNoteRef,
 } from '../notes/findingNotes';
 import { embeddedMarkdownFiles } from '../embeds';
+import {
+  entryMatchesPatterns,
+  matchingTags,
+  parseTagPatterns,
+  type TagPattern,
+} from '../library/tags';
 import { zoteroUriForCitekey } from '../zoteroApi/zoteroUris';
 
 const BATCH_SIZE = 300;
@@ -61,6 +67,9 @@ export class UnusedReferencesPanel {
   private folder = '';
   private filterMode: FilterMode = 'unused';
   private searchQuery = '';
+  private tagFilterSelect: HTMLSelectElement;
+  private activeTagPattern: TagPattern | null = null;
+  private highlightPatterns: TagPattern[] = [];
   private data: {
     entries: PartialCSLEntry[];
     cited: Set<string>;
@@ -125,6 +134,21 @@ export class UnusedReferencesPanel {
       this.filterMode = filter.value as FilterMode;
       this.applyFilter();
     });
+
+    this.tagFilterSelect = controls.createEl('select', {
+      cls: 'dropdown pwc-unused__tag-filter',
+      attr: { 'aria-label': t('Filter by tag') },
+    });
+    this.tagFilterSelect.addEventListener('change', () => {
+      const raw = this.tagFilterSelect.value;
+      this.activeTagPattern = raw
+        ? parseTagPatterns(this.plugin.settings.tagFilters).find(
+            (p) => p.raw === raw
+          ) ?? null
+        : null;
+      this.applyFilter();
+    });
+    this.populateTagFilterOptions();
 
     const search = controls.createEl('input', {
       cls: 'pwc-zotero-library__filter',
@@ -287,6 +311,10 @@ export class UnusedReferencesPanel {
     }
     this.activeFilePath = file.path;
     this.folder = (this.plugin.settings.unusedNotesFolder ?? '').trim();
+    this.highlightPatterns = parseTagPatterns(
+      this.plugin.settings.highlightTags
+    );
+    this.populateTagFilterOptions();
 
     try {
       const data = await this.plugin.bibManager.getScopedUnusedDataForFile(file, {
@@ -366,6 +394,24 @@ export class UnusedReferencesPanel {
     this.applyFilter();
   }
 
+  private populateTagFilterOptions(): void {
+    const patterns = parseTagPatterns(this.plugin.settings.tagFilters);
+    const sel = this.tagFilterSelect;
+    if (!sel) return;
+    const prev = sel.value;
+    sel.empty();
+    const all = sel.createEl('option', { text: t('All tags') });
+    all.value = '';
+    for (const p of patterns) {
+      const o = sel.createEl('option', { text: p.raw });
+      o.value = p.raw;
+    }
+    const still = patterns.find((p) => p.raw === prev);
+    sel.value = still ? prev : '';
+    sel.toggleClass('is-hidden', patterns.length === 0);
+    this.activeTagPattern = still ?? null;
+  }
+
   private applyFilter(): void {
     const q = this.searchQuery;
     let list = this.rows.filter((r) => {
@@ -373,6 +419,10 @@ export class UnusedReferencesPanel {
       if (this.filterMode === 'citedNoNotes') return r.category === 'citedNoNotes';
       return r.category === 'notCited' || r.category === 'citedNotesMissing';
     });
+    const tagPattern = this.activeTagPattern;
+    if (tagPattern) {
+      list = list.filter((r) => entryMatchesPatterns(r.entry, [tagPattern]));
+    }
     if (q) {
       list = list.filter((r) =>
         `${r.entry.id}\n${r.entry.title ?? ''}\n${r.url}`.toLowerCase().includes(q)
@@ -458,6 +508,15 @@ export class UnusedReferencesPanel {
     });
 
     const meta = rowEl.createDiv({ cls: 'pwc-zotero-library__meta' });
+    const hl = matchingTags(entry, this.highlightPatterns);
+    if (hl.length) {
+      rowEl.addClass('pwc-tag-highlight');
+      const icon = meta.createSpan({
+        cls: 'pwc-tag-highlight__icon',
+        attr: { 'aria-label': hl.join(', '), title: hl.join(', ') },
+      });
+      setIcon(icon, 'lucide-alert-triangle');
+    }
     meta.createDiv({
       cls: 'pwc-zotero-library__title',
       text: entry.title?.trim() || entry.id,

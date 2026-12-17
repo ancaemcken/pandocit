@@ -143,6 +143,15 @@ export default {
   saved: 'ahorrado',
   skipped: 'omitido(s)',
   'error(s)': 'error(es)',
+  'Tag filters': 'Filtros de etiquetas',
+  'Tags available as filters in the Library and Unused references views. One per line; a trailing * matches a prefix (e.g. Monograph: *).':
+    'Etiquetas disponibles como filtros en las vistas Biblioteca y Referencias no utilizadas. Una por línea; un * final coincide con un prefijo (p. ej. Monograph: *).',
+  'Highlight tags': 'Etiquetas a resaltar',
+  'Items carrying one of these tags are highlighted in the Library and Unused references views. One per line (e.g. retracted).':
+    'Los elementos con una de estas etiquetas se resaltan en las vistas Biblioteca y Referencias no utilizadas. Una por línea (p. ej. retracted).',
+  'Filter by tag': 'Filtrar por etiqueta',
+  'All tags': 'Todas las etiquetas',
+  'Filtered by tag': 'Filtrado por etiqueta',
   'Set a notes folder in plugin settings':
     'Defina una carpeta de notas en los ajustes del plugin',
   'This note has no bibliography file':
