@@ -20,7 +20,7 @@ const entry = {
   publisher: 'Hafner',
   URL: 'https://example.org/herbal',
   DOI: '10.1000/xyz',
-  abstract: 'A very long abstract that must not be included.',
+  abstract: 'A very long abstract that must be included.',
 } as unknown as PartialCSLEntry;
 
 describe('buildFindingNoteContent', () => {
@@ -38,21 +38,35 @@ describe('buildFindingNoteContent', () => {
     expect(out).toContain('url: "https://example.org/herbal"');
   });
 
-  it('omits the abstract and has a valid frontmatter block', () => {
-    expect(out).not.toContain('abstract');
+  it('includes the abstract in the body and has a valid frontmatter block', () => {
     expect(out.startsWith('---\n')).toBe(true);
     expect(out).toContain('\n---\n');
+    const body = out.split('\n---\n')[1] ?? '';
+    expect(body).not.toContain('abstract:');
+    expect(body).toContain('## Abstract for A Modern Herbal');
+    expect(body).toContain('A very long abstract that must be included.');
   });
 
-  it('ends with the summary prompt', () => {
-    expect(out.trimEnd().endsWith('==Create a summary for @grieve1971, A Modern Herbal==')).toBe(
-      true
-    );
+  it('appends the abstract after the summary prompt', () => {
+    const prompt = '==Create a summary for @grieve1971, A Modern Herbal==';
+    expect(out).toContain(prompt);
+    expect(out.indexOf(prompt)).toBeLessThan(out.indexOf('A very long abstract'));
+  });
+
+  it('falls back to a plain Abstract heading when there is no title', () => {
+    const bare = buildFindingNoteContent({
+      id: 'x1999',
+      title: '',
+      abstract: 'Some abstract',
+    } as PartialCSLEntry);
+    expect(bare).toContain('## Abstract\n\nSome abstract');
   });
 
   it('handles a missing title', () => {
     const bare = buildFindingNoteContent({ id: 'x1999', title: '' } as PartialCSLEntry);
     expect(bare).toContain('==Create a summary for @x1999==');
+    expect(bare.trimEnd().endsWith('==Create a summary for @x1999==')).toBe(true);
+    expect(bare).not.toContain('## Abstract');
   });
 });
 

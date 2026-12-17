@@ -157,7 +157,8 @@ function issuedYear(issued: unknown): number | null {
 
 /**
  * Contenu d'une nouvelle note de lecture : frontmatter issu de l'entrée (sans
- * `abstract`) puis une ligne d'invite de résumé. Les champs vides sont omis.
+ * `abstract`), ligne d'invite de résumé puis, si présente, l'abstract dans le corps.
+ * Les champs vides sont omis.
  */
 export function buildFindingNoteContent(entry: PartialCSLEntry): string {
   const raw = entry as unknown as Record<string, unknown>;
@@ -200,6 +201,14 @@ export function buildFindingNoteContent(entry: PartialCSLEntry): string {
       ? `==Create a summary for @${entry.id}, ${title}==`
       : `==Create a summary for @${entry.id}==`
   );
+
+  const abstract = typeof raw.abstract === 'string' ? raw.abstract.trim() : '';
+  if (abstract) {
+    lines.push('');
+    lines.push(title ? `## Abstract for ${title}` : '## Abstract');
+    lines.push('');
+    lines.push(abstract);
+  }
   lines.push('');
   return lines.join('\n');
 }
