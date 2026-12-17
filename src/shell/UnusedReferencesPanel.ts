@@ -154,15 +154,42 @@ export class UnusedReferencesPanel {
     });
     this.populateTagFilterOptions();
 
-    const search = controls.createEl('input', {
+    const searchWrap = controls.createDiv({ cls: 'pwc-unused__search' });
+    const search = searchWrap.createEl('input', {
       cls: 'pwc-zotero-library__filter',
       type: 'search',
       placeholder: t('Filter references…'),
     });
-    search.addEventListener('input', () => {
+    const clearSearchBtn = searchWrap.createEl('button', {
+      cls: 'clickable-icon pwc-unused__search-clear is-hidden',
+      attr: {
+        type: 'button',
+        'aria-label': t('Clear search'),
+        title: t('Clear search'),
+      },
+    });
+    setIcon(clearSearchBtn, 'x');
+    const onSearchChange = () => {
       this.searchQuery = search.value.trim().toLowerCase();
+      clearSearchBtn.toggleClass('is-hidden', !search.value);
       this.clearTimer('filter');
       this.filterTimer = this.setTimer(() => this.applyFilter(), 120);
+    };
+    clearSearchBtn.addEventListener('click', () => {
+      search.value = '';
+      onSearchChange();
+      search.focus();
+    });
+    search.addEventListener('input', onSearchChange);
+    // WebKit/iOS peut n'émettre que `search` (pas `input`) au clic sur la croix native.
+    search.addEventListener('search', onSearchChange);
+    search.addEventListener('change', onSearchChange);
+    search.addEventListener('keydown', (evt) => {
+      if (evt.key === 'Escape' && search.value) {
+        evt.preventDefault();
+        search.value = '';
+        onSearchChange();
+      }
     });
 
     const selectAllBtn = controls.createEl('button', {

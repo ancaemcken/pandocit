@@ -665,5 +665,6 @@ export default {
   'Filter example metadata comma': 'Auteur, Titre.pdf',
   'Filter example metadata year dash': 'YYYY - Auteur - Titre.pdf',
   'Filter example metadata brackets author': '[Auteur] Titre.pdf',
+  'Clear search': 'Effacer la recherche',
 };
 

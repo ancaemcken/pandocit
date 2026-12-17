@@ -415,4 +415,5 @@ export default {
   'One line per merged group: numeric ID and display name (or ID=name). Shown in the library panel and collections; overrides names from Load groups when set.':
     'Eine Zeile pro Gruppe: numerische ID und Anzeigename oder ID=Name. Im Bibliotheksbereich und bei Sammlungen; überschreibt Namen aus „Gruppen laden“.',
   'Could not open file': 'Datei konnte nicht geöffnet werden',
+  'Clear search': 'Suche leeren',
 };
