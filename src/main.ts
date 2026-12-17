@@ -570,6 +570,7 @@ export default class ReferenceList extends Plugin {
   async saveSettings(cb?: () => void) {
     this.settings.showCitekeyTooltips = true;
     syncCitationUiClasses(this.settings);
+    this.shell?.syncLibraryMode();
 
     this.emitSettingsUpdate(cb);
     await this.saveData(this.settings);

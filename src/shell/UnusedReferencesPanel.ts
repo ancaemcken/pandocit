@@ -88,12 +88,16 @@ export class UnusedReferencesPanel {
   private filterTimer = 0;
   private refreshTimer = 0;
   private activeFilePath: string | null = null;
+  private mode: 'unused' | 'library';
+  private destroyed = false;
 
   constructor(
     private host: HTMLElement,
-    plugin: ReferenceList
+    plugin: ReferenceList,
+    opts?: { mode?: 'unused' | 'library' }
   ) {
     this.plugin = plugin;
+    this.mode = opts?.mode ?? 'unused';
     host.empty();
     host.addClass('pwc-zotero-library');
 
@@ -104,7 +108,7 @@ export class UnusedReferencesPanel {
     });
     headingRow.createEl('h4', {
       cls: 'pwc-zotero-library__heading',
-      text: t('Unused references'),
+      text: this.mode === 'library' ? t('Library') : t('Unused references'),
     });
     const headingActions = headingRow.createDiv({
       cls: 'pwc-zotero-library__heading-actions',
@@ -238,7 +242,9 @@ export class UnusedReferencesPanel {
 
     this.plugin.registerEvent(
       this.plugin.app.workspace.on('active-leaf-change', () => {
-        if (this.plugin.shell?.activeTab === 'unused') {
+        if (this.destroyed) return;
+        const tab = this.mode === 'library' ? 'zotero' : 'unused';
+        if (this.plugin.shell?.activeTab === tab) {
           void this.refresh();
         }
       })
@@ -248,6 +254,7 @@ export class UnusedReferencesPanel {
   }
 
   destroy(): void {
+    this.destroyed = true;
     this.clearTimer('all');
     this.stopObserver();
   }
@@ -303,6 +310,7 @@ export class UnusedReferencesPanel {
   }
 
   async refresh(): Promise<void> {
+    if (this.destroyed) return;
     const file = this.resolveFile();
     if (!file) {
       this.data = null;

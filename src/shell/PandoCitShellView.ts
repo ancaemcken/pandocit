@@ -19,6 +19,13 @@ const SHELL_TABS: ShellTab[] = [
   'document-annotations',
 ];
 
+/** Onglets affichés en mode bibliothèque locale (sans API Zotero). */
+const LOCAL_SHELL_TABS: ShellTab[] = [
+  'references',
+  'zotero',
+  'document-annotations',
+];
+
 /** Largeur du panneau (px) en dessous de laquelle seules les icônes des onglets sont affichées. */
 const NARROW_SHELL_WIDTH = 230;
 
@@ -40,6 +47,9 @@ export class PandoCitShellView extends ItemView {
   zoteroPanel: ZoteroLibraryPanel | null = null;
   docPanel: DocumentAnnotationsPanel | null = null;
   unusedPanel: UnusedReferencesPanel | null = null;
+  /** Panneau « Références non utilisées » utilisé comme onglet Bibliothèque (mode local). */
+  private libraryLocalPanel: UnusedReferencesPanel | null = null;
+  private libraryMode: 'zotero' | 'local' = 'zotero';
 
   constructor(leaf: WorkspaceLeaf, plugin: ReferenceList) {
     super(leaf);
@@ -59,11 +69,17 @@ export class PandoCitShellView extends ItemView {
       this.panelHosts.get('references')!,
       plugin
     );
+    this.libraryMode = this.currentLibraryMode();
     this.buildTabs();
     const pending = plugin.pendingShellTab;
-    this.switchTab(
-      pending && SHELL_TABS.includes(pending) ? pending : 'references'
-    );
+    const visible = this.visibleTabs();
+    const initial =
+      pending && SHELL_TABS.includes(pending)
+        ? visible.includes(pending)
+          ? pending
+          : 'zotero'
+        : 'references';
+    this.switchTab(initial);
     plugin.pendingShellTab = undefined;
 
     if (typeof ResizeObserver !== 'undefined') {
@@ -100,9 +116,43 @@ export class PandoCitShellView extends ItemView {
     }
   }
 
+  private currentLibraryMode(): 'zotero' | 'local' {
+    return this.plugin.settings.pullFromZoteroApi ? 'zotero' : 'local';
+  }
+
+  private visibleTabs(): ShellTab[] {
+    return this.currentLibraryMode() === 'local' ? LOCAL_SHELL_TABS : SHELL_TABS;
+  }
+
+  /**
+   * Reconfigure les onglets quand le réglage « Utiliser l'API web Zotero » change :
+   * sans API Zotero, l'onglet Bibliothèque affiche le panneau des références locales
+   * (et l'onglet « Références non utilisées » devient redondant).
+   */
+  syncLibraryMode(): void {
+    const mode = this.currentLibraryMode();
+    if (mode === this.libraryMode) return;
+    this.libraryMode = mode;
+
+    this.zoteroPanel = null;
+    this.unusedPanel?.destroy();
+    this.unusedPanel = null;
+    this.libraryLocalPanel?.destroy();
+    this.libraryLocalPanel = null;
+
+    for (const id of ['zotero', 'unused'] as const) {
+      this.panelHosts.get(id)?.empty();
+    }
+    this.buildTabs();
+
+    const visible = this.visibleTabs();
+    const next = visible.includes(this.activeTab) ? this.activeTab : 'zotero';
+    this.switchTab(next);
+  }
+
   private buildTabs(): void {
     this.tabsEl.empty();
-    for (const tab of SHELL_TABS) {
+    for (const tab of this.visibleTabs()) {
       const label = this.tabLabel(tab);
       const btn = this.tabsEl.createEl('button', {
         cls: 'pwc-shell__tab',
@@ -124,6 +174,10 @@ export class PandoCitShellView extends ItemView {
   }
 
   switchTab(tab: ShellTab): void {
+    if (this.currentLibraryMode() !== this.libraryMode) {
+      this.syncLibraryMode();
+      return;
+    }
     this.activeTab = tab;
     this.tabsEl.findAll('.pwc-shell__tab').forEach((el) => {
       el.toggleClass('is-active', el.getAttribute('data-tab') === tab);
@@ -131,23 +185,33 @@ export class PandoCitShellView extends ItemView {
     for (const [id, host] of this.panelHosts) {
       host.toggleClass('is-active', id === tab);
     }
-    if (tab === 'zotero' && !this.zoteroPanel) {
-      const hasLibrary =
-        !!this.plugin.settings.pullFromZoteroApi ||
-        parseBibliographyPaths(this.plugin.settings.pathToBibliography).length >
-          0 ||
-        this.plugin.bibManager.bibCache.size > 0;
-      const host = this.panelHosts.get('zotero')!;
-      if (!hasLibrary) {
-        host.empty();
-        host.createDiv({
-          cls: 'pane-empty',
-          text: t(
-            'Set a bibliography file path or enable Zotero Web API in plugin settings'
-          ),
-        });
-      } else {
-        this.zoteroPanel = new ZoteroLibraryPanel(host, this.plugin);
+    if (tab === 'zotero') {
+      if (this.libraryMode === 'local') {
+        if (!this.libraryLocalPanel) {
+          this.libraryLocalPanel = new UnusedReferencesPanel(
+            this.panelHosts.get('zotero')!,
+            this.plugin,
+            { mode: 'library' }
+          );
+        }
+      } else if (!this.zoteroPanel) {
+        const hasLibrary =
+          !!this.plugin.settings.pullFromZoteroApi ||
+          parseBibliographyPaths(this.plugin.settings.pathToBibliography).length >
+            0 ||
+          this.plugin.bibManager.bibCache.size > 0;
+        const host = this.panelHosts.get('zotero')!;
+        if (!hasLibrary) {
+          host.empty();
+          host.createDiv({
+            cls: 'pane-empty',
+            text: t(
+              'Set a bibliography file path or enable Zotero Web API in plugin settings'
+            ),
+          });
+        } else {
+          this.zoteroPanel = new ZoteroLibraryPanel(host, this.plugin);
+        }
       }
     }
     if (tab === 'document-annotations' && !this.docPanel) {
@@ -162,13 +226,19 @@ export class PandoCitShellView extends ItemView {
         this.plugin
       );
     }
-    if (tab === 'zotero') void this.zoteroPanel?.refreshList();
+    if (tab === 'zotero') {
+      if (this.libraryMode === 'local') void this.libraryLocalPanel?.refresh();
+      else void this.zoteroPanel?.refreshList();
+    }
     if (tab === 'document-annotations') this.docPanel?.render();
     if (tab === 'unused') void this.unusedPanel?.refresh();
   }
 
   async onOpen(): Promise<void> {
-    if (this.activeTab === 'zotero') await this.zoteroPanel?.refreshList();
+    if (this.activeTab === 'zotero') {
+      if (this.libraryMode === 'local') void this.libraryLocalPanel?.refresh();
+      else await this.zoteroPanel?.refreshList();
+    }
     if (this.activeTab === 'unused') void this.unusedPanel?.refresh();
   }
 
@@ -176,5 +246,6 @@ export class PandoCitShellView extends ItemView {
     this.narrowObserver?.disconnect();
     this.narrowObserver = null;
     this.unusedPanel?.destroy();
+    this.libraryLocalPanel?.destroy();
   }
 }
