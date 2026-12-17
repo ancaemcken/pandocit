@@ -23,6 +23,7 @@ import {
   entryMatchesPatterns,
   matchingTags,
   parseTagPatterns,
+  tagPatternLabel,
   type TagPattern,
 } from '../library/tags';
 import { zoteroUriForCitekey } from '../zoteroApi/zoteroUris';
@@ -403,7 +404,7 @@ export class UnusedReferencesPanel {
     const all = sel.createEl('option', { text: t('All tags') });
     all.value = '';
     for (const p of patterns) {
-      const o = sel.createEl('option', { text: p.raw });
+      const o = sel.createEl('option', { text: tagPatternLabel(p) });
       o.value = p.raw;
     }
     const still = patterns.find((p) => p.raw === prev);

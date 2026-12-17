@@ -171,8 +171,8 @@ export default {
   skipped: 'skipped',
   'error(s)': 'error(s)',
   'Tag filters': 'Tag filters',
-  'Tags available as filters in the Library and Unused references views. One per line; a trailing * matches a prefix (e.g. Monograph: *).':
-    'Tags available as filters in the Library and Unused references views. One per line; a trailing * matches a prefix (e.g. Monograph: *).',
+  'Tags available as filters in the Library and Unused references views. One per line; a trailing * matches any tag containing that text (e.g. Monograph: *).':
+    'Tags available as filters in the Library and Unused references views. One per line; a trailing * matches any tag containing that text (e.g. Monograph: *).',
   'Highlight tags': 'Highlight tags',
   'Items carrying one of these tags are highlighted in the Library and Unused references views. One per line (e.g. retracted).':
     'Items carrying one of these tags are highlighted in the Library and Unused references views. One per line (e.g. retracted).',

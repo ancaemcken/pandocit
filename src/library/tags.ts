@@ -1,18 +1,18 @@
 /** Correspondance de tags de bibliographie (CSL JSON / Zotero) avec des motifs. */
 
 export interface TagPattern {
-  /** Libellé tel que saisi (affiché dans les filtres). */
+  /** Libellé tel que saisi. */
   raw: string;
-  /** Valeur normalisée (minuscules) : préfixe ou valeur exacte selon `exact`. */
+  /** Valeur normalisée (minuscules) : texte exact ou fragment à contenir. */
   value: string;
-  /** true = correspondance exacte ; false = préfixe (le motif se terminait par `*`). */
+  /** true = correspondance exacte ; false = contient la valeur (motif en `*`). */
   exact: boolean;
 }
 
 /**
  * Analyse une liste de motifs (une ligne par motif). Un `*` final transforme le motif en
- * préfixe : `Monograph: *` correspond à tous les tags commençant par `Monograph:`.
- * Les doublons et lignes vides sont ignorés ; comparaison insensible à la casse.
+ * filtre « contient » : `Monograph: *` correspond à tous les tags contenant
+ * `Monograph:`. Les doublons et lignes vides sont ignorés ; comparaison insensible à la casse.
  */
 export function parseTagPatterns(input: string | undefined): TagPattern[] {
   const lines = (input ?? '').split(/\r?\n/);
@@ -30,6 +30,11 @@ export function parseTagPatterns(input: string | undefined): TagPattern[] {
     out.push({ raw, value, exact: !wildcard });
   }
   return out;
+}
+
+/** Libellé affiché pour un motif (sans la syntaxe `*`). */
+export function tagPatternLabel(pattern: TagPattern): string {
+  return pattern.exact ? pattern.raw : pattern.raw.replace(/\s*\*$/, '').trim();
 }
 
 /**
@@ -84,7 +89,9 @@ export function entryTags(entry: unknown): string[] {
 export function matchesTagPattern(tag: string, pattern: TagPattern): boolean {
   const value = tag.trim().toLowerCase();
   if (!value) return false;
-  return pattern.exact ? value === pattern.value : value.startsWith(pattern.value);
+  return pattern.exact
+    ? value === pattern.value
+    : value.includes(pattern.value);
 }
 
 /** Tags de l'entrée correspondant à au moins un motif. */

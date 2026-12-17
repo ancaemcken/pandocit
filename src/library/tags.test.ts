@@ -4,6 +4,7 @@ import {
   matchingTags,
   matchesTagPattern,
   parseTagPatterns,
+  tagPatternLabel,
 } from './tags';
 
 describe('parseTagPatterns', () => {
@@ -60,6 +61,17 @@ describe('tag matching', () => {
   it('matches exact tags case-insensitively', () => {
     expect(matchesTagPattern('Retracted', patterns[0])).toBe(true);
     expect(matchesTagPattern('retracted-2', patterns[0])).toBe(false);
+  });
+
+  it('matches the wildcard as a substring (contains)', () => {
+    expect(matchesTagPattern('Monograph: Viola odorata', patterns[1])).toBe(true);
+    expect(matchesTagPattern('Topic: Monograph: X', patterns[1])).toBe(true);
+    expect(matchesTagPattern('Other', patterns[1])).toBe(false);
+  });
+
+  it('builds a clean display label without the wildcard', () => {
+    expect(tagPatternLabel(patterns[0])).toBe('retracted');
+    expect(tagPatternLabel(patterns[1])).toBe('Monograph:');
   });
 
   it('matches prefixes with the wildcard', () => {

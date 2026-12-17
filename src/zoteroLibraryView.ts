@@ -50,6 +50,7 @@ import {
   entryMatchesPatterns,
   matchingTags,
   parseTagPatterns,
+  tagPatternLabel,
   type TagPattern,
 } from './library/tags';
 import type { PartialCSLEntry } from './bib/types';
@@ -854,7 +855,7 @@ export class ZoteroLibraryPanel {
     const all = sel.createEl('option', { text: t('All tags') });
     all.value = '';
     for (const p of patterns) {
-      const o = sel.createEl('option', { text: p.raw });
+      const o = sel.createEl('option', { text: tagPatternLabel(p) });
       o.value = p.raw;
     }
     const still = patterns.find((p) => p.raw === prev);
@@ -935,7 +936,7 @@ export class ZoteroLibraryPanel {
       }
       this.listEl.createDiv({
         cls: 'pwc-zotero-library__filter-hint',
-        text: `${t('Filtered by tag')}: ${tagPattern.raw}`,
+        text: `${t('Filtered by tag')}: ${tagPatternLabel(tagPattern)}`,
       });
       this.renderListBatched(rows, (row) => this.renderRowFlat(row));
       return;
