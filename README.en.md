@@ -42,6 +42,12 @@
 >
 > Releases in this repository are built and published from GitHub Actions; install this
 > fork with **BRAT** using the fork URL below.
+>
+> **⬆️ Upstreaming.** These changes are meant to be upstreamable. They are 21 self-contained
+> commits on top of upstream `2.0.59` (`22b1d01`) — see the
+> [commit list](https://github.com/ancaemcken/pandocit/commits/main). Upstream maintainers
+> are welcome to adopt or cherry-pick any of them; discussion is tracked in
+> [upstream issue #2](https://github.com/Atelier-Recherche/pandocit/issues/2).
 
 ---
 

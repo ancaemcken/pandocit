@@ -42,6 +42,12 @@
 >
 > Les versions de ce dépôt sont construites et publiées par GitHub Actions ; installez ce
 > fork avec **BRAT** en utilisant l'URL du fork ci-dessous.
+>
+> **⬆️ Remontée vers l'amont (upstreaming).** Ces changements sont conçus pour pouvoir être
+> remontés en amont : 21 commits autonomes au-dessus de l'amont `2.0.59` (`22b1d01`) — voir la
+> [liste des commits](https://github.com/ancaemcken/pandocit/commits/main). Les mainteneurs
+> d'origine sont invités à les adopter ou à les cherry-picker ; la discussion est suivie dans
+> [l'issue amont #2](https://github.com/Atelier-Recherche/pandocit/issues/2).
 
 ---
 

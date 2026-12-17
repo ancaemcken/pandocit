@@ -42,6 +42,12 @@
 >
 > Las versiones de este repositorio se compilan y publican con GitHub Actions; instale este
 > fork con **BRAT** usando la URL del fork que figura abajo.
+>
+> **⬆️ Integración en el upstream.** Estos cambios están pensados para poder integrarse en el
+> upstream: 21 commits autocontenidos sobre el upstream `2.0.59` (`22b1d01`) — véase la
+> [lista de commits](https://github.com/ancaemcken/pandocit/commits/main). Se invita a los
+> mantenedores originales a adoptarlos o hacer cherry-pick; el seguimiento está en el
+> [issue del upstream n.º 2](https://github.com/Atelier-Recherche/pandocit/issues/2).
 
 ---
 
