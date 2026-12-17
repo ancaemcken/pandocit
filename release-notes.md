@@ -1,1 +1,1 @@
-d27f72b fix: use local unused references panel as Library when Zotero Web API is off
+75cf07a feat: include item abstract in newly created finding notes
