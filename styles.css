@@ -301,6 +301,21 @@ body.pwc-cite-underline
   pointer-events: none;
 }
 
+/* Items signalés (tags de surlignage, ex. retracted) dans les citations et transclusions */
+.pandoc-citation-item.is-flagged,
+.pandoc-citation.is-flagged,
+.cm-pandoc-citation.is-flagged,
+.pandoc-citation-formatting.is-flagged {
+  background-color: rgba(var(--color-red-rgb, 233, 30, 99), 0.12);
+  box-shadow: inset 0 -2px 0 var(--text-error, var(--color-red));
+  border-radius: 2px;
+}
+
+.markdown-embed.pwc-embed-flagged {
+  border-left: 3px solid var(--text-error, var(--color-red));
+  background-color: rgba(var(--color-red-rgb, 233, 30, 99), 0.05);
+}
+
 .pwc-tooltips .pandoc-citation.is-in-inline-footnote.cm-inline-footnote > * {
   font-size: inherit;
   line-height: inherit;

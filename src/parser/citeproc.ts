@@ -157,6 +157,17 @@ function sanitize(val: string) {
   return decodeHtml(val.replace(/\[NO_PRINTED_FORM\] */g, ''));
 }
 
+/**
+ * Quand `sys.wrapCitationEntry` est actif, citeproc n'ajoute pas le préfixe/suffixe de
+ * layout autour du groupe : on le restaure autour de la chaîne rendue.
+ */
+function wrapCitationLayout(engine: any, val: string): string {
+  if (!engine?.opt?.development_extensions?.apply_citation_wrapper) return val;
+  const opt = engine.citation?.opt;
+  if (!opt) return val;
+  return `${opt.layout_prefix ?? ''}${val}${opt.layout_suffix ?? ''}`;
+}
+
 export function cite(engine: any, group: CitationGroup[]) {
   const { output, idToGroup } = getCiteprocCites(group, engine.opt.xclass);
 
@@ -189,7 +200,7 @@ export function cite(engine: any, group: CitationGroup[]) {
     const gid = idToGroup[id];
     cites[gid] = {
       ...group[gid],
-      val: sanitize(str),
+      val: wrapCitationLayout(engine, sanitize(str)),
       noteIndex,
     };
   });

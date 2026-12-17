@@ -74,6 +74,8 @@ export interface FileCache {
   settings: ScopedSettings | null;
   /** Signature du contexte (bibliographie propre + bibliographies des notes transcluses). */
   contextSignature?: string;
+  /** Signature des tags de surlignage au moment du calcul. */
+  highlightSignature?: string;
 
   source: {
     /** Cache global (fichier `pathToBibliography` ou bibliothèque Zotero). */
@@ -655,6 +657,42 @@ export class BibManager {
     };
   }
 
+  /**
+   * Entrée bibliographique d'une citekey dans le contexte d'une note (bibliographie
+   * locale fusionnée, puis bibliothèque globale). Sert au surlignage des citations.
+   */
+  getEntryForCitekey(
+    filePath: string | undefined,
+    key: string
+  ): PartialCSLEntry | undefined {
+    const k = key?.trim();
+    if (!k) return undefined;
+    let source: FileCache['source'] | undefined;
+    if (filePath) {
+      const file = app.vault.getAbstractFileByPath(filePath);
+      if (file instanceof TFile) source = this.fileCache.get(file)?.source;
+    }
+
+    const scoped = source?.scopedBibCache;
+    if (scoped) {
+      const direct = scoped.get(k);
+      if (direct) return direct;
+      const canonical = this.resolveBibliographyId(k, scoped);
+      if (canonical) {
+        const found = scoped.get(canonical);
+        if (found) return found;
+      }
+    }
+
+    const map = source?.bibCache ?? this.bibCache;
+    const canonical = this.resolveBibliographyId(k, map);
+    if (canonical) {
+      const found = map.get(canonical);
+      if (found) return found;
+    }
+    return map.get(k);
+  }
+
   /** Résolution dans la source scoped + globale (fichier de la note, puis bibliothèque globale). */
   private sourceHasEntry(key: string, source: FileCache['source']): boolean {
     return !!this.resolveSourceId(key, source);
@@ -1109,16 +1147,23 @@ export class BibManager {
           // bibliothèque globale/Zotero. Recherche par couche, aucune copie.
           if (scopedCache) {
             const scoped = scopedCache.get(id);
-            if (scoped?.id) return scoped;
+            if (scoped?.id) return { ...scoped, system_id: scoped.id };
           }
           const canonical = this.resolveBibliographyId(id, bibCache);
-          return canonical ? bibCache.get(canonical) : undefined;
+          const entry = canonical ? bibCache.get(canonical) : undefined;
+          if (!entry) return undefined;
+          return { ...entry, system_id: entry.id ?? canonical };
         },
+        wrapCitationEntry: (str: string, itemId: string) =>
+          `<span class="pandoc-citation-item" data-citekey="${String(
+            itemId ?? ''
+          ).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;')}">${str}</span>`,
       },
       styleXML,
       lang
     );
     engine.opt.development_extensions.wrap_url_and_doi = true;
+    engine.opt.development_extensions.apply_citation_wrapper = true;
     return engine;
   }
 
@@ -1246,6 +1291,7 @@ export class BibManager {
     const contextSignature = this.plugin.settings.mergeScopedBibliography
       ? JSON.stringify([...ownBibs, ...embeddedBibliographyPaths(file)])
       : JSON.stringify(ownBibs);
+    const highlightSignature = this.plugin.settings.highlightTags ?? '';
 
     processed.forEach((p) =>
       p.citations.forEach((c) => {
@@ -1329,6 +1375,7 @@ export class BibManager {
         citeBibMap,
         settings: null,
         contextSignature,
+        highlightSignature,
         source,
       };
 
@@ -1383,6 +1430,12 @@ export class BibManager {
       equal(cachedDoc.citations, citations) &&
       areSettingsEqual
     ) {
+      // Les tags de surlignage peuvent changer sans modifier les citations : il faut
+      // alors rediffuser le cache pour rafraîchir les décorations (live preview/lecture).
+      if (cachedDoc.highlightSignature !== highlightSignature) {
+        cachedDoc.highlightSignature = highlightSignature;
+        this.dispatchResult(file, cachedDoc);
+      }
       return cachedDoc.bib;
     }
 
@@ -1428,6 +1481,7 @@ export class BibManager {
       citeBibMap,
       settings: scopedFailed ? null : settings,
       contextSignature,
+      highlightSignature,
       source,
     };
 

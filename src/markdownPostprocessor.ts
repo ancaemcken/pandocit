@@ -1,4 +1,4 @@
-import { MarkdownPostProcessorContext, MarkdownView } from 'obsidian';
+import { MarkdownPostProcessorContext, MarkdownView, TFile } from 'obsidian';
 
 import ReferenceList from './main';
 import {
@@ -8,6 +8,14 @@ import {
   getCitationSegments,
 } from './parser/parser';
 import equal from 'fast-deep-equal';
+import { parseTagPatterns } from './library/tags';
+import {
+  CITATION_FLAG_CLASS,
+  EMBED_FLAG_CLASS,
+  decorateCitationFlags,
+  isCitekeyFlagged,
+} from './library/citationFlags';
+import { findingNoteCitekeyInFolder } from './notes/findingNotes';
 
 function getCiteClass(isResolved: boolean, isUnresolved: boolean) {
   const cls = ['pandoc-citation'];
@@ -67,6 +75,9 @@ function formatCitationsInElement(
   formattedOverride?: boolean
 ): void {
   if (!allCitations?.length) return;
+
+  const highlightPatterns = parseTagPatterns(plugin.settings.highlightTags);
+  const flagCache = new Map<string, boolean>();
 
   const toRemove: Node[] = [];
   const walker = el.doc.createNodeIterator(el, NodeFilter.SHOW_TEXT);
@@ -149,6 +160,14 @@ function formatCitationsInElement(
         }
 
         plugin.tooltipManager.bindCitationInteraction(span);
+        decorateCitationFlags(
+          span,
+          plugin.bibManager,
+          sourcePath,
+          highlightPatterns,
+          rendered.citations.map((c) => c.id),
+          flagCache
+        );
 
         continue;
       }
@@ -176,6 +195,17 @@ function formatCitationsInElement(
               },
             });
             plugin.tooltipManager.bindCitationInteraction(keySpan);
+            if (
+              isCitekeyFlagged(
+                plugin.bibManager,
+                sourcePath,
+                part.val,
+                highlightPatterns,
+                flagCache
+              )
+            ) {
+              keySpan.classList.add(CITATION_FLAG_CLASS);
+            }
             continue;
           }
           case SegmentType.at: {
@@ -189,6 +219,18 @@ function formatCitationsInElement(
 
             if (isUnresolved) classes.push('is-unresolved');
             if (isResolved) classes.push('is-resolved');
+            if (
+              next &&
+              isCitekeyFlagged(
+                plugin.bibManager,
+                sourcePath,
+                next.val,
+                highlightPatterns,
+                flagCache
+              )
+            ) {
+              classes.push(CITATION_FLAG_CLASS);
+            }
 
             frag.createSpan({
               cls: `pandoc-citation-formatting ${classes.join(' ')}`,
@@ -227,6 +269,98 @@ function formatCitationsInElement(
 }
 
 /**
+ * Cible d'un embed Obsidian : `src` (ou attributs équivalents selon le mode de rendu).
+ */
+function embedSourceLink(embed: HTMLElement): string {
+  const container = embed.closest?.('.internal-embed') as HTMLElement | null;
+  const raw =
+    embed.getAttribute('src') ||
+    embed.getAttribute('data-src') ||
+    embed.getAttribute('data-url') ||
+    embed.getAttribute('data-path') ||
+    container?.getAttribute('src') ||
+    container?.getAttribute('data-src') ||
+    embed.parentElement?.getAttribute('src') ||
+    embed
+      .querySelector<HTMLElement>('[data-path]')
+      ?.getAttribute('data-path') ||
+    '';
+  return raw.split('|')[0].split('#')[0].trim();
+}
+
+/**
+ * Signale une transclusion si son item est signalé (note de lecture `<citekey>-<n>`) ou
+ * si elle contient une citation signalée.
+ */
+function styleEmbeddedNote(
+  plugin: ReferenceList,
+  embed: HTMLElement,
+  sourcePath: string,
+  patterns: ReturnType<typeof parseTagPatterns>
+): void {
+  let flagged = false;
+  if (patterns.length) {
+    const link = embedSourceLink(embed);
+    if (link) {
+      let dest: TFile | null = null;
+      try {
+        const hit = plugin.app.metadataCache.getFirstLinkpathDest(
+          link,
+          sourcePath
+        );
+        if (hit && hit.extension === 'md') dest = hit;
+      } catch {
+        dest = null;
+      }
+      if (dest) {
+        const folder = (plugin.settings.unusedNotesFolder ?? '').trim();
+        let citekey = findingNoteCitekeyInFolder(dest.path, folder);
+        if (!citekey) {
+          const fm = plugin.app.metadataCache.getFileCache(dest)?.frontmatter;
+          if (typeof fm?.citekey === 'string' && fm.citekey.trim()) {
+            citekey = fm.citekey.trim();
+          }
+        }
+        if (citekey) {
+          flagged =
+            isCitekeyFlagged(
+              plugin.bibManager,
+              sourcePath,
+              citekey,
+              patterns
+            ) ||
+            isCitekeyFlagged(
+              plugin.bibManager,
+              dest.path,
+              citekey,
+              patterns
+            );
+        }
+      }
+    }
+    if (!flagged) {
+      flagged = !!embed.querySelector(
+        `.pandoc-citation-item.${CITATION_FLAG_CLASS}, .pandoc-citation.${CITATION_FLAG_CLASS}, .cm-pandoc-citation.${CITATION_FLAG_CLASS}`
+      );
+    }
+  }
+  embed.classList.toggle(EMBED_FLAG_CLASS, flagged);
+}
+
+/** Applique le style des transclusions signalées dans un conteneur (lecture/live preview). */
+export function styleEmbeddedNotes(
+  plugin: ReferenceList,
+  container: HTMLElement,
+  sourcePath: string
+): void {
+  if (!container) return;
+  const patterns = parseTagPatterns(plugin.settings.highlightTags);
+  container
+    .querySelectorAll<HTMLElement>('.markdown-embed')
+    .forEach((embed) => styleEmbeddedNote(plugin, embed, sourcePath, patterns));
+}
+
+/**
  * Formate les citations dans le contenu des transclusions (`![[…]]`) sous `container`
  * (volet d'édition live preview, volet lecture…). Ne retouche pas deux fois un embed
  * dont le texte n'a pas changé ; retente si le cache n'était pas prêt.
@@ -239,26 +373,30 @@ export function formatEmbeddedCitations(
 ): void {
   if (!container) return;
   const cache = plugin.bibManager.getCacheForPath(sourcePath);
-  const allCitations = cache?.citations;
-  if (!allCitations?.length) return;
+  const allCitations = cache?.citations ?? [];
+  const patterns = parseTagPatterns(plugin.settings.highlightTags);
 
   const lastText = embedTextCache.get(container);
   container
     .querySelectorAll<HTMLElement>('.markdown-embed')
     .forEach((embed) => {
-      const key = embed;
-      const prev = lastText?.get(key);
-      const text = embed.textContent ?? '';
-      if (prev !== undefined && prev === text) return;
-      formatCitationsInElement(
-        plugin,
-        embed,
-        sourcePath,
-        allCitations,
-        formattedOverride
-      );
-      if (!lastText) embedTextCache.set(container, new Map());
-      embedTextCache.get(container)?.set(key, text);
+      if (allCitations.length) {
+        const key = embed;
+        const prev = lastText?.get(key);
+        const text = embed.textContent ?? '';
+        if (prev === undefined || prev !== text) {
+          formatCitationsInElement(
+            plugin,
+            embed,
+            sourcePath,
+            allCitations,
+            formattedOverride
+          );
+          if (!lastText) embedTextCache.set(container, new Map());
+          embedTextCache.get(container)?.set(key, text);
+        }
+      }
+      styleEmbeddedNote(plugin, embed, sourcePath, patterns);
     });
 }
 
@@ -322,10 +460,20 @@ export function processCiteKeys(plugin: ReferenceList) {
     const sourcePath = hostSourcePathFor(plugin, el, ctx.sourcePath);
     const cache = plugin.bibManager.getCacheForPath(sourcePath);
     const allCitations = cache?.citations;
-    if (!allCitations?.length) return;
+    const highlightPatterns = parseTagPatterns(plugin.settings.highlightTags);
+    const embedEl = el.closest?.('.markdown-embed') as HTMLElement | null;
+
+    if (!allCitations?.length) {
+      if (embedEl) styleEmbeddedNote(plugin, embedEl, sourcePath, highlightPatterns);
+      if (el.hasClass('markdown-preview-view')) {
+        scheduleEmbedObservation(plugin, el, sourcePath);
+      }
+      return;
+    }
 
     // We wont get a sectionInfo in print mode
     formatCitationsInElement(plugin, el, sourcePath, allCitations);
+    if (embedEl) styleEmbeddedNote(plugin, embedEl, sourcePath, highlightPatterns);
 
     // Les embeds sont souvent insérés/rendus après le passage du postprocessor :
     // on observe le conteneur de la vue lecture et on formate leur contenu ensuite.

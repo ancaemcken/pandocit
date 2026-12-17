@@ -28,7 +28,15 @@ import { BibManager, FileCache } from './bib/bibManager';
 import equal from 'fast-deep-equal';
 import { TooltipManager } from './tooltip';
 import { citationInsideInlineFootnoteAt } from './footnoteUtils';
-import { formatEmbeddedCitations } from './markdownPostprocessor';
+import {
+  formatEmbeddedCitations,
+  styleEmbeddedNotes,
+} from './markdownPostprocessor';
+import { parseTagPatterns } from './library/tags';
+import {
+  CITATION_FLAG_CLASS,
+  isCitekeyFlagged,
+} from './library/citationFlags';
 
 const ignoreListRegEx = /code|math|templater|hashtag/;
 
@@ -51,12 +59,14 @@ const citeMark = (
   isResolved: boolean,
   isUnresolved: boolean,
   noteIndex?: string,
-  locator?: string
+  locator?: string,
+  flagged = false
 ) => {
   const cls = ['cm-pandoc-citation', 'pandoc-citation'];
 
   if (isResolved) cls.push('is-resolved');
   if (isUnresolved) cls.push('is-unresolved');
+  if (flagged) cls.push(CITATION_FLAG_CLASS);
 
   const attr: Record<string, string> = citationHoverAttrs(
     citekey,
@@ -131,24 +141,28 @@ class CiteWidget extends WidgetType {
   sourcePath?: string;
   linkText?: string;
   inInlineFootnote: boolean;
+  flaggedKeys: string[];
 
   constructor(
     cite: RenderedCitation,
     sourcePath?: string,
     linkText?: string,
-    inInlineFootnote = false
+    inInlineFootnote = false,
+    flaggedKeys: string[] = []
   ) {
     super();
     this.cite = cite;
     this.sourcePath = sourcePath;
     this.linkText = linkText;
     this.inInlineFootnote = inInlineFootnote;
+    this.flaggedKeys = flaggedKeys;
   }
 
   eq(widget: this): boolean {
     return (
       this.cite === widget.cite &&
-      this.inInlineFootnote === widget.inInlineFootnote
+      this.inInlineFootnote === widget.inInlineFootnote &&
+      this.flaggedKeys.join('|') === widget.flaggedKeys.join('|')
     );
   }
 
@@ -207,6 +221,22 @@ class CiteWidget extends WidgetType {
             syncInlineFootnoteTypography(span);
           });
         }
+
+        const flagged = new Set(this.flaggedKeys);
+        const itemEls = span.querySelectorAll<HTMLElement>('[data-citekey]');
+        if (itemEls.length) {
+          itemEls.forEach((itemEl) => {
+            const keys = (itemEl.getAttribute('data-citekey') ?? '')
+              .split('|')
+              .filter(Boolean);
+            itemEl.classList.toggle(
+              CITATION_FLAG_CLASS,
+              keys.some((key) => flagged.has(key))
+            );
+          });
+        } else if (this.cite.citations.some((c) => flagged.has(c.id))) {
+          span.classList.add(CITATION_FLAG_CLASS);
+        }
       }
     );
   }
@@ -220,10 +250,17 @@ const citeDeco = (
   cite: RenderedCitation,
   sourcePath?: string,
   linkText?: string,
-  inInlineFootnote = false
+  inInlineFootnote = false,
+  flaggedKeys: string[] = []
 ) =>
   Decoration.replace({
-    widget: new CiteWidget(cite, sourcePath, linkText, inInlineFootnote),
+    widget: new CiteWidget(
+      cite,
+      sourcePath,
+      linkText,
+      inInlineFootnote,
+      flaggedKeys
+    ),
   });
 
 function onlyValType(segs: Segment[]) {
@@ -254,15 +291,27 @@ export const citeKeyPlugin = ViewPlugin.fromClass(
       }
     }
     mkDeco(view: EditorView) {
+      const bibManager = view.state.field(bibManagerField);
       const {
         plugin: { settings },
-      } = view.state.field(bibManagerField);
+      } = bibManager;
 
       const b = new RangeSetBuilder<Decoration>();
       const obsView = view.state.field(editorInfoField);
       const citekeyCache = view.state.field(citeKeyCacheField);
       const isLivePreview =
         settings.renderCitations && view.state.field(editorLivePreviewField);
+      const highlightPatterns = parseTagPatterns(settings.highlightTags);
+      const flagCache = new Map<string, boolean>();
+      const sourcePath = obsView?.file?.path;
+      const isFlaggedKey = (key: string) =>
+        isCitekeyFlagged(
+          bibManager,
+          sourcePath,
+          key,
+          highlightPatterns,
+          flagCache
+        );
 
       // Don't get the syntax tree until we have to
       let tree: Tree;
@@ -315,6 +364,9 @@ export const citeKeyPlugin = ViewPlugin.fromClass(
               );
 
               if (!selectionOnCitation) {
+                const flaggedKeys = rendered.citations
+                  .map((c) => c.id)
+                  .filter((id) => isFlaggedKey(id));
                 b.add(
                   start,
                   end,
@@ -322,7 +374,8 @@ export const citeKeyPlugin = ViewPlugin.fromClass(
                     rendered,
                     obsView?.file.path,
                     linkText,
-                    insideInlineFootnote
+                    insideInlineFootnote,
+                    flaggedKeys
                   )
                 );
                 continue;
@@ -360,7 +413,8 @@ export const citeKeyPlugin = ViewPlugin.fromClass(
                     isResolved,
                     isUnresolved,
                     rendered?.note ? rendered.noteIndex.toString() : undefined,
-                    citeLoc
+                    citeLoc,
+                    isFlaggedKey(part.val)
                   )
                 );
                 continue;
@@ -377,6 +431,9 @@ export const citeKeyPlugin = ViewPlugin.fromClass(
 
                 if (isUnresolved) classes.push('is-unresolved');
                 if (isResolved) classes.push('is-resolved');
+                if (next && isFlaggedKey(next.val)) {
+                  classes.push(CITATION_FLAG_CLASS);
+                }
 
                 b.add(start, end, citeMarkFormatting(classes.join(' ')));
                 continue;
@@ -489,14 +546,15 @@ class CiteEmbedObserverPlugin {
     const obsView = this.view.state.field(editorInfoField);
     const file = obsView?.file;
     if (!bibManager || !file) return;
-    if (
-      !this.view.state.field(editorLivePreviewField) ||
-      !bibManager.plugin.settings.renderCitations
-    ) {
+    if (!this.view.state.field(editorLivePreviewField)) {
       return;
     }
     // Aperçu « joli » : même règle que les citations de la note (renderCitations).
-    formatEmbeddedCitations(bibManager.plugin, this.view.dom, file.path, true);
+    if (bibManager.plugin.settings.renderCitations) {
+      formatEmbeddedCitations(bibManager.plugin, this.view.dom, file.path, true);
+    } else {
+      styleEmbeddedNotes(bibManager.plugin, this.view.dom, file.path);
+    }
   }
 
   destroy() {
